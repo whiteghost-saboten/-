@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>名探偵プリキュア・ミラクルパズル 究極完全版</title>
+    <style>
+        :root {
+            --pastel-pink: #fff0f6;
+            --pastel-blue: #e7f5ff;
+            --main-pink: #ff69b4;
+            --gold: #ffd700;
+            --rainbow: linear-gradient(45deg, #ff0000, #ff7f00, #ffff00, #00ff00, #0000ff, #4b0082, #8b00ff);
+        }
+        /* スマホでの誤操作防止 */
+        * { 
+            box-sizing: border-box; 
+            -webkit-tap-highlight-color: transparent; 
+            touch-action: manipulation;
+            user-select: none;
+        }
+        body {
+            margin: 0; padding: 0; background: var(--pastel-pink);
+            font-family: 'Hiragino Maru Gothic ProN', 'Meiryo', sans-serif;
+            overflow: hidden; display: flex; flex-direction: column; height: 100vh;
+        }
+
+        /* --- ページ上部ステータス --- */
+        #top-status-bar {
+            height: 60px; display: flex; justify-content: space-around; align-items: center;
+            background: white; border-bottom: 3px solid #f8f0fc; flex-shrink: 0; z-index: 10;
+        }
+        .status-item { text-align: center; font-weight: bold; }
+        .status-label { font-size: 0.7rem; color: #888; display: block; }
+        .status-val { font-size: 1.1rem; color: var(--main-pink); }
+
+        /* --- メインゲームレイアウト --- */
+        #game-layout { display: flex; flex-grow: 1; width: 100%; background: var(--pastel-blue); overflow: hidden; position: relative; }
+        .side-panel { width: 25%; min-width: 80px; display: flex; flex-direction: column; align-items: center; padding: 10px; z-index: 5; }
+
+        /* 左パネル：自分・必殺技 */
+        #heart-gauge-box { width: 60px; height: 60px; position: relative; margin-bottom: 10px; }
+        #diamond-box {
+            background: white; border: 3px solid var(--gold); border-radius: 15px;
+            padding: 8px; text-align: center; cursor: pointer; width: 100%;
+            box-shadow: 0 4px 0 #ddd; touch-action: none;
+        }
+        .diamond-text { font-size: 0.6rem; color: #d63384; font-weight: bold; margin-top: 5px; }
+
+        /* 中央：パズルエリア */
+        #canvas-wrapper { width: 50%; height: 100%; display: flex; align-items: center; justify-content: center; padding: 5px; }
+        #canvas-container { height: 100%; aspect-ratio: 10 / 20; border: 6px solid white; border-radius: 10px; background: #222; position: relative; }
+        canvas { width: 100%; height: 100%; display: block; }
+
+        /* 右パネル：敵 */
+        #enemy-list-panel { overflow-y: auto; }
+        .enemy-container { width: 100%; margin-bottom: 10px; }
+        .enemy-icon { font-size: 2.5rem; text-align: center; background: white; border-radius: 12px; padding: 5px; box-shadow: 0 4px 0 #ddd; }
+        .hp-bar-bg { width: 100%; height: 10px; background: #eee; border-radius: 5px; margin-top: 4px; overflow: hidden; border: 1px solid #ccc; }
+        .hp-bar-fill { height: 100%; background: #ff4d6d; width: 100%; transition: width 0.3s; }
+
+        /* --- ボタン配置 --- */
+        #footer-controls {
+            height: 180px; background: white; border-top: 4px solid #f8f0fc;
+            display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px; padding: 10px; flex-shrink: 0;
+        }
+        .side-btns { display: grid; grid-template-rows: 1fr; }
+        .center-btns { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
+        
+        .ctrl-btn {
+            border: none; border-radius: 15px; background: var(--pastel-blue);
+            font-size: 1rem; font-weight: bold; color: #555;
+            box-shadow: 0 5px 0 #bcd; cursor: pointer; display: flex; align-items: center; justify-content: center;
+            touch-action: none; /* スマホでのズーム防止 */
+        }
+        .ctrl-btn:active { transform: translateY(3px); box-shadow: none; }
+        .btn-pink { background: var(--main-pink); color: white; box-shadow: 0 5px 0 #d63384; }
+        .btn-gold { background: var(--gold); color: #850; box-shadow: 0 5px 0 #b8860b; }
+        .btn-gray { background: #95a5a6; color: white; box-shadow: 0 5px 0 #7f8c8d; }
+
+        /* エフェクト */
+        .magic-bullet { position: fixed; font-size: 1.5rem; pointer-events: none; z-index: 100; transition: all 0.6s ease-in; }
+        .shake { animation: shake 0.3s both; }
+        @keyframes shake { 10%, 90% { transform: translate3d(-2px, 0, 0); } 20%, 80% { transform: translate3d(3px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-5px, 0, 0); } 40%, 60% { transform: translate3d(5px, 0, 0); } }
+        .dissolve { animation: dissolve 1s forwards; }
+        @keyframes dissolve { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.8) rotate(20deg); filter: blur(10px) brightness(2); } }
+        
+        .overlay { position: fixed; inset: 0; background: rgba(255,255,255,0.95); z-index: 200; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+        #pause-screen { background: rgba(255,255,255,0.8); z-index: 150; }
+    </style>
+</head>
+<body>
+
+    <div id="top-status-bar">
+        <div class="status-item"><span class="status-label">ライフ</span><span class="status-val" id="lives-ui">❤️❤️❤️</span></div>
+        <div class="status-item"><span class="status-label">レベル</span><span class="status-val" id="level-ui">1</span></div>
+        <div class="status-item"><span class="status-label">スピード</span><span class="status-val" id="speed-ui">3</span></div>
+        <div class="status-item"><span class="status-label">スコア</span><span class="status-val" id="score-ui">0</span></div>
+    </div>
+
+    <div id="start-screen" class="overlay" style="display: flex;">
+        <h1 style="color: var(--main-pink);">🕵️‍♀️ 名探偵プリキュア</h1>
+        <div style="background: white; padding: 20px; border-radius: 20px;">
+            <p>てきの かず: <input type="number" id="enemy-count" value="3" min="1" max="10" style="font-size: 1.2rem; width: 60px;"></p>
+            <div id="char-sel" style="font-size: 3rem; margin: 15px 0;">
+                <span class="char-icon" data-idx="0">💖</span><span class="char-icon" data-idx="1">💎</span><span class="char-icon" data-idx="2">🔮</span><span class="char-icon" data-idx="3">🌿</span><span class="char-icon" data-idx="4">🖤</span>
+            </div>
+            <button id="real-start-btn" style="padding: 15px 40px; font-size: 1.5rem; border-radius: 30px; border: none; background: var(--main-pink); color: white;">スタート！</button>
+        </div>
+    </div>
+
+    <div id="pause-screen" class="overlay">
+        <h2 style="color: var(--main-pink); font-size: 3rem;">ポーズ中</h2>
+        <button id="resume-btn" class="btn-pink" style="padding: 15px 40px; border-radius: 30px; border:none; font-size: 1.5rem;">さいかい する</button>
+    </div>
+
+    <div id="end-screen" class="overlay">
+        <h2 style="font-size: 2.5rem; color: var(--main-pink);">事件解決！✨</h2>
+        <button onclick="location.reload()" style="padding: 15px 40px; font-size: 1.5rem; border-radius: 30px; border: none; background: var(--gold);">もういちど あそぶ</button>
+    </div>
+
+    <div id="game-layout">
+        <div class="side-panel">
+            <div id="player-img" style="font-size: 3.5rem;">💖</div>
+            <div id="heart-gauge-box">
+                <svg viewBox="0 0 32 32">
+                    <path d="M16 28.5L14.1 26.8C7.1 20.6 2.5 16.4 2.5 11.2 2.5 7 5.7 3.7 9.8 3.7c2.3 0 4.6 1.1 6.2 2.8 1.6-1.7 3.9-2.8 6.2-2.8 4.1 0 7.3 3.3 7.3 7.5 0 5.2-4.6 9.4-11.6 15.6L16 28.5z" fill="#eee"/>
+                    <clipPath id="h-clip"><rect id="h-fill-rect" x="0" y="32" width="32" height="32" /></clipPath>
+                    <path d="M16 28.5L14.1 26.8C7.1 20.6 2.5 16.4 2.5 11.2 2.5 7 5.7 3.7 9.8 3.7c2.3 0 4.6 1.1 6.2 2.8 1.6-1.7 3.9-2.8 6.2-2.8 4.1 0 7.3 3.3 7.3 7.5 0 5.2-4.6 9.4-11.6 15.6L16 28.5z" fill="#ff69b4" clip-path="url(#h-clip)"/>
+                </svg>
+            </div>
+            <div id="diamond-box">
+                <div style="font-size: 1.8rem;">💎 <span id="diamond-ui">0</span></div>
+                <div class="diamond-text">タップで必殺技！</div>
+            </div>
+        </div>
+        <div id="canvas-wrapper">
+            <div id="canvas-container"><canvas id="tetris"></canvas></div>
+        </div>
+        <div class="side-panel" id="enemy-list-panel"></div>
+    </div>
+
+    <div id="footer-controls">
+        <div class="side-btns"><button class="ctrl-btn" id="btn-left">ひだり</button></div>
+        <div class="center-btns">
+            <button class="ctrl-btn" id="btn-slow">おそく</button>
+            <button class="ctrl-btn btn-gray" id="btn-pause">ポーズ</button>
+            <button class="ctrl-btn" id="btn-fast">はやく</button>
+            <button class="ctrl-btn btn-gold" id="btn-rotate">まわす</button>
+            <button class="ctrl-btn btn-pink" style="grid-column: span 2;" id="btn-drop">おとす</button>
+        </div>
+        <div class="side-btns"><button class="ctrl-btn" id="btn-right">みぎ</button></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('tetris');
+        const context = canvas.getContext('2d');
+        const COLS = 10, ROWS = 20;
+        const colors = [null, '#FF1493', '#00BFFF', '#9370DB', '#FFD700', '#FF8C00', '#32CD32', '#FF4500'];
+        const enemies = ["🎩", "🎭", "🕶️", "🧛", "👽", "👻", "🃏", "👤", "🧙", "😈"];
+
+        let arena = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+        let player = { pos: {x: 0, y: 0}, matrix: null };
+        let lives = 3, speed = 3, energy = 0, diamonds = 0, score = 0;
+        let totalEnemies = 3, enemiesDefeated = 0, enemyHP = [];
+        let isPaused = false, dropCounter = 0, lastTime = 0;
+
+        // --- 修正：スマホ・PC両対応のイベントリスナー設定 ---
+        function addGameEvent(id, func) {
+            const el = document.getElementById(id);
+            const handler = (e) => {
+                e.preventDefault();
+                func();
+            };
+            el.addEventListener('touchstart', handler, {passive: false});
+            el.addEventListener('mousedown', handler);
+        }
+
+        // キャラ選択
+        document.querySelectorAll('.char-icon').forEach(icon => {
+            const selectChar = (e) => {
+                const idx = icon.getAttribute('data-idx');
+                const chars = ["💖", "💎", "🔮", "🌿", "🖤"];
+                document.getElementById('player-img').innerText = chars[idx];
+            };
+            icon.addEventListener('touchstart', selectChar);
+            icon.addEventListener('click', selectChar);
+        });
+
+        // ボタンイベント
+        addGameEvent('btn-left', () => handleMove(-1));
+        addGameEvent('btn-right', () => handleMove(1));
+        addGameEvent('btn-rotate', () => handleRotate());
+        addGameEvent('btn-drop', () => handleDrop());
+        addGameEvent('btn-slow', () => changeSpeed(-1));
+        addGameEvent('btn-fast', () => changeSpeed(1));
+        addGameEvent('btn-pause', () => togglePause());
+        addGameEvent('resume-btn', () => togglePause());
+        addGameEvent('real-start-btn', () => startGame());
+        addGameEvent('diamond-box', () => useDiamondMagic());
+
+        function startGame() {
+            totalEnemies = parseInt(document.getElementById('enemy-count').value);
+            const panel = document.getElementById('enemy-list-panel');
+            panel.innerHTML = '<div style="font-weight:bold; font-size:0.7rem;">犯人リスト</div>';
+            for(let i=0; i<totalEnemies; i++) {
+                enemyHP[i] = 100;
+                panel.innerHTML += `
+                    <div class="enemy-container" id="enemy-unit-${i}">
+                        <div class="enemy-icon" id="enemy-icon-${i}">${enemies[i%enemies.length]}</div>
+                        <div class="hp-bar-bg"><div class="hp-bar-fill" id="hp-fill-${i}"></div></div>
+                    </div>`;
+            }
+            document.getElementById('start-screen').style.display = 'none';
+            resize(); playerReset(); updateUI(); update();
+        }
+
+        function resize() {
+            const container = document.getElementById('canvas-container');
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        function createPiece(type) {
+            if (type === 'I') return [[0,1,0,0],[0,1,0,0],[0,1,0,0],[0,1,0,0]];
+            if (type === 'L') return [[0,2,0],[0,2,0],[0,2,2]];
+            if (type === 'J') return [[0,3,0],[0,3,0],[3,3,0]];
+            if (type === 'O') return [[4,4],[4,4]];
+            if (type === 'Z') return [[5,5,0],[0,5,5],[0,0,0]];
+            if (type === 'S') return [[0,6,6],[6,6,0],[0,0,0]];
+            if (type === 'T') return [[0,7,0],[7,7,7],[0,0,0]];
+        }
+
+        function draw() {
+            const bSize = canvas.width / COLS;
+            context.fillStyle = '#111';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            arena.forEach((row, y) => row.forEach((val, x) => {
+                if(val) drawBlock(x, y, val, bSize);
+            }));
+            player.matrix.forEach((row, y) => row.forEach((val, x) => {
+                if(val) drawBlock(x + player.pos.x, y + player.pos.y, val, bSize);
+            }));
+        }
+
+        function drawBlock(x, y, val, bSize) {
+            context.fillStyle = (val === 'magic') ? 'white' : colors[val];
+            context.fillRect(x * bSize, y * bSize, bSize-1, bSize-1);
+            context.strokeStyle = 'white';
+            context.lineWidth = 1;
+            context.strokeRect(x * bSize+2, y * bSize+2, bSize-5, bSize-5);
+        }
+
+        function arenaSweep() {
+            let rowCount = 0;
+            outer: for (let y = arena.length - 1; y >= 0; --y) {
+                for (let x = 0; x < arena[y].length; ++x) if (arena[y][x] === 0) continue outer;
+                launchMagic(y);
+                const row = arena.splice(y, 1)[0].fill(0);
+                arena.unshift(row);
+                y++; rowCount++;
+            }
+            if(rowCount > 0) {
+                score += rowCount * 100;
+                energy += rowCount * 25;
+                if(energy >= 100) { energy = 0; diamonds++; }
+                updateUI();
+            }
+        }
+
+        function launchMagic(rowY) {
+            const bSize = canvas.width / COLS;
+            const canvasRect = canvas.getBoundingClientRect();
+            const startX = canvasRect.left + (canvas.width/2);
+            const startY = canvasRect.top + (rowY * bSize);
+            const target = document.getElementById(`enemy-icon-${enemiesDefeated}`);
+            if(!target) return;
+            const targetRect = target.getBoundingClientRect();
+
+            for(let i=0; i<5; i++) {
+                const p = document.createElement('div');
+                p.className = 'magic-bullet'; p.innerText = '✨';
+                p.style.left = startX + 'px'; p.style.top = startY + 'px';
+                document.body.appendChild(p);
+                setTimeout(() => { p.style.left = targetRect.left + 'px'; p.style.top = targetRect.top + 'px'; p.style.transform = 'scale(2)'; }, i * 50);
+                setTimeout(() => { p.remove(); damageEnemy(4); }, 600);
+            }
+        }
+
+        function damageEnemy(dmg) {
+            if(enemiesDefeated >= totalEnemies) return;
+            enemyHP[enemiesDefeated] -= dmg;
+            const icon = document.getElementById(`enemy-icon-${enemiesDefeated}`);
+            if(icon) icon.classList.add('shake'); setTimeout(() => icon && icon.classList.remove('shake'), 300);
+            if(enemyHP[enemiesDefeated] <= 0) {
+                enemyHP[enemiesDefeated] = 0;
+                const unit = document.getElementById(`enemy-unit-${enemiesDefeated}`);
+                if(unit) unit.classList.add('dissolve');
+                enemiesDefeated++;
+                if(enemiesDefeated >= totalEnemies) setTimeout(() => document.getElementById('end-screen').style.display='flex', 1500);
+            }
+            updateUI();
+        }
+
+        function useDiamondMagic() {
+            if(diamonds <= 0 || isPaused) return;
+            diamonds--;
+            for(let y=ROWS-3; y<ROWS; y++) for(let x=0; x<COLS; x++) if(arena[y][x]) arena[y][x] = 'magic';
+            draw();
+            setTimeout(() => {
+                arena.splice(ROWS-3, 3);
+                for(let i=0; i<3; i++) arena.unshift(new Array(COLS).fill(0));
+                updateUI();
+            }, 500);
+        }
+
+        function handleMove(dir) { if(!isPaused) { player.pos.x += dir; if(collide(arena, player)) player.pos.x -= dir; } }
+        function handleRotate() {
+            if(isPaused) return;
+            const pos = player.pos.x;
+            let offset = 1;
+            const matrix = player.matrix;
+            for (let y = 0; y < matrix.length; ++y) for (let x = 0; x < y; ++x) [matrix[x][y], matrix[y][x]] = [matrix[y][x], matrix[x][y]];
+            matrix.forEach(row => row.reverse());
+            while(collide(arena, player)) {
+                player.pos.x += offset;
+                offset = -(offset + (offset > 0 ? 1 : -1));
+                if(offset > player.matrix[0].length) return;
+            }
+        }
+        function handleDrop() {
+            if(isPaused) return;
+            player.pos.y++;
+            if(collide(arena, player)) { player.pos.y--; merge(arena, player); playerReset(); arenaSweep(); }
+            dropCounter = 0;
+        }
+        function collide(a, p) {
+            const [m, o] = [p.matrix, p.pos];
+            for(let y=0; y<m.length; y++) for(let x=0; x<m[y].length; x++) if(m[y][x]!==0 && (a[y+o.y] && a[y+o.y][x+o.x])!==0) return true;
+            return false;
+        }
+        function merge(a, p) { p.matrix.forEach((row, y) => row.forEach((v, x) => { if(v) a[y+p.pos.y][x+p.pos.x] = v; })); }
+        function playerReset() {
+            const s = 'ILJOTSZ';
+            player.matrix = createPiece(s[Math.random()*s.length|0]);
+            player.pos.y = 0; player.pos.x = 4;
+            if(collide(arena, player)) { lives--; arena.forEach(r=>r.fill(0)); if(lives<0) location.reload(); }
+        }
+        function updateUI() {
+            document.getElementById('diamond-ui').innerText = diamonds;
+            document.getElementById('lives-ui').innerText = "❤️".repeat(Math.max(0, lives));
+            document.getElementById('speed-ui').innerText = speed;
+            document.getElementById('score-ui').innerText = score;
+            document.getElementById('level-ui').innerText = Math.floor(score/1000)+1;
+            document.getElementById('h-fill-rect').setAttribute('y', 32 - (energy/100*32));
+            for(let i=0; i<totalEnemies; i++) {
+                const fill = document.getElementById(`hp-fill-${i}`);
+                if(fill) fill.style.width = enemyHP[i] + "%";
+            }
+        }
+        function changeSpeed(v) { speed = Math.max(1, Math.min(5, speed + v)); updateUI(); }
+        function togglePause() { 
+            isPaused = !isPaused; 
+            document.getElementById('pause-screen').style.display = isPaused ? 'flex' : 'none';
+        }
+        function update(time = 0) {
+            const dt = time - lastTime; lastTime = time;
+            if(!isPaused) {
+                dropCounter += dt;
+                const iv = [1000, 700, 450, 250, 100][speed-1];
+                if(dropCounter > iv) handleDrop();
+            }
+            draw(); requestAnimationFrame(update);
+        }
+
+        // キーボード対応（PC用）
+        document.addEventListener('keydown', e => {
+            if(e.key === 'ArrowLeft') handleMove(-1);
+            if(e.key === 'ArrowRight') handleMove(1);
+            if(e.key === 'ArrowDown') handleDrop();
+            if(e.key === 'ArrowUp') handleRotate();
+            if(e.key === ' ') togglePause();
+        });
+
+        // ページ読み込み時にリサイズ実行
+        window.addEventListener('load', resize);
+    </script>
+</body>
+</html>
